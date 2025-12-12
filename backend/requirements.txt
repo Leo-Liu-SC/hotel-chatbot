@@ -1,0 +1,32 @@
+# Hotel Information Chatbot - Backend Dependencies
+# Feature: 001-hotel-chatbot
+# Python 3.11+
+
+# Web Framework
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+
+# NLP & Machine Learning
+spacy>=3.7.0
+
+# HTTP Client & Web Scraping
+httpx>=0.25.0
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+
+# Data Storage & Caching
+redis>=5.0.0
+
+# Rate Limiting
+slowapi>=0.1.9
+
+# Data Validation & Serialization
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+
+# Environment Configuration
+python-dotenv>=1.0.0
+
+# Utilities
+python-dateutil>=2.8.0

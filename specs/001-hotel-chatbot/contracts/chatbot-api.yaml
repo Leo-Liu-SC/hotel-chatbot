@@ -1,0 +1,821 @@
+openapi: 3.0.3
+info:
+  title: Hotel Information Chatbot API
+  description: |
+    REST API for a conversational chatbot that answers natural language questions about hotels.
+    Data is retrieved from Skyscanner.net as the primary source, with automatic fallback to internet search.
+
+    **Key Features:**
+    - Natural language query processing
+    - Single hotel information retrieval
+    - Multi-hotel comparison (up to 3 hotels)
+    - Conversation context management
+    - Source attribution (Skyscanner vs. internet search)
+
+    **Feature**: 001-hotel-chatbot
+    **Version**: 1.0.0
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server
+
+tags:
+  - name: chat
+    description: Chatbot conversation endpoints
+  - name: health
+    description: Service health and status
+
+paths:
+  /api/chat/message:
+    post:
+      tags:
+        - chat
+      summary: Send a chat message
+      description: |
+        Send a natural language message to the chatbot and receive a response.
+        The chatbot will extract hotel names, determine intent, retrieve hotel information,
+        and provide a conversational response with source attribution.
+
+        **Conversation Context:**
+        - If `session_id` is provided, the chatbot maintains conversation context for follow-up questions
+        - If `session_id` is omitted, a new session is created
+        - Sessions expire after 1 hour of inactivity
+        - Maximum 20 exchanges per session
+      operationId: sendChatMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+            examples:
+              singleHotelQuery:
+                summary: Ask about a single hotel
+                value:
+                  message: "Tell me about the Marriott Downtown San Francisco"
+              hotelComparison:
+                summary: Compare multiple hotels
+                value:
+                  message: "Compare Marriott Downtown and Hilton Garden Inn"
+              followUpQuery:
+                summary: Follow-up question with context
+                value:
+                  message: "What about the pool?"
+                  session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: Successful response with chatbot answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageResponse'
+              examples:
+                singleHotelResponse:
+                  summary: Single hotel information
+                  value:
+                    response: |
+                      **Marriott Downtown San Francisco** (⭐ 4.2/5.0)
+
+                      📍 55 Fourth Street, San Francisco, CA 94103
+
+                      🏨 **Amenities**: WiFi, Pool, Gym, Restaurant, Room Service
+
+                      💵 **Price Range**: $$$ (200-350 USD/night)
+
+                      📞 **Contact**: +1-415-896-1600
+
+                      _Source: Skyscanner (retrieved 2 minutes ago)_
+                    session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    hotels:
+                      - hotel_id: "marriott-downtown-sf-001"
+                        name: "Marriott Downtown San Francisco"
+                        location: "55 Fourth Street, San Francisco, CA"
+                        rating: 4.2
+                        price_range: "$$$ (200-350 USD/night)"
+                    sources:
+                      - "Skyscanner"
+                comparisonResponse:
+                  summary: Hotel comparison
+                  value:
+                    response: |
+                      **Comparison: Marriott Downtown vs Hilton Garden Inn**
+
+                      | Feature | Marriott Downtown | Hilton Garden Inn |
+                      |---------|-------------------|-------------------|
+                      | Rating | ⭐ 4.2/5.0 | ⭐ 4.0/5.0 |
+                      | Price | $$$ (200-350) | $$ (150-250) |
+                      | Pool | ✅ Yes | ❌ No |
+                      | Gym | ✅ Yes | ✅ Yes |
+                      | Location | Downtown SF | Financial District |
+
+                      _Sources: Skyscanner, Google Search_
+                    session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    hotels:
+                      - hotel_id: "marriott-downtown-sf-001"
+                        name: "Marriott Downtown San Francisco"
+                        location: "55 Fourth Street, San Francisco, CA"
+                        rating: 4.2
+                        price_range: "$$$ (200-350 USD/night)"
+                      - hotel_id: "hilton-garden-sf-002"
+                        name: "Hilton Garden Inn San Francisco"
+                        location: "750 Kearny Street, San Francisco, CA"
+                        rating: 4.0
+                        price_range: "$$ (150-250 USD/night)"
+                    sources:
+                      - "Skyscanner"
+                      - "Google Search"
+                clarificationResponse:
+                  summary: Clarification needed
+                  value:
+                    response: "I found multiple hotels named 'Marriott' in San Francisco. Which one are you interested in?\n\n1. Marriott Downtown (55 Fourth Street)\n2. Marriott Fisherman's Wharf (1250 Columbus Ave)\n3. Marriott Union Square (480 Sutter Street)"
+                    session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    hotels: []
+                    sources: []
+        '400':
+          description: Bad request - invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                emptyMessage:
+                  summary: Empty message
+                  value:
+                    error: "Message cannot be empty"
+                    error_code: "INVALID_INPUT"
+                    details: "The 'message' field is required and must not be empty"
+                messageTooLong:
+                  summary: Message exceeds length limit
+                  value:
+                    error: "Message too long"
+                    error_code: "MESSAGE_TOO_LONG"
+                    details: "Message must be 500 characters or less (current: 612)"
+        '429':
+          description: Too many requests - rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rateLimitExceeded:
+                  summary: Rate limit exceeded
+                  value:
+                    error: "Too many requests. Please wait before trying again."
+                    error_code: "RATE_LIMIT_EXCEEDED"
+                    retry_after: 60
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internalError:
+                  summary: Server error
+                  value:
+                    error: "An unexpected error occurred. Please try again later."
+                    error_code: "INTERNAL_ERROR"
+        '503':
+          description: Service unavailable - temporary outage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                serviceUnavailable:
+                  summary: Service temporarily unavailable
+                  value:
+                    error: "Service temporarily unavailable. Please try again in a few moments."
+                    error_code: "SERVICE_UNAVAILABLE"
+
+  /api/chat/session/{sessionId}:
+    get:
+      tags:
+        - chat
+      summary: Retrieve conversation history
+      description: |
+        Retrieve the complete conversation history for a given session ID.
+        Includes all messages exchanged between user and chatbot, current context,
+        and session metadata.
+
+        **Use Cases:**
+        - Resume a conversation after page reload
+        - Review conversation history
+        - Debug conversation context issues
+      operationId: getConversationHistory
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: UUID of the conversation session
+          schema:
+            type: string
+            format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: Conversation history retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationHistory'
+              examples:
+                activeConversation:
+                  summary: Active conversation with history
+                  value:
+                    session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    created_at: "2025-11-29T10:00:00Z"
+                    last_activity_at: "2025-11-29T10:15:45Z"
+                    status: "ACTIVE"
+                    exchange_count: 3
+                    message_history:
+                      - role: "user"
+                        content: "Tell me about Marriott Downtown"
+                        timestamp: "2025-11-29T10:15:30Z"
+                      - role: "assistant"
+                        content: "**Marriott Downtown San Francisco** is located at 55 Fourth Street..."
+                        timestamp: "2025-11-29T10:15:35Z"
+                      - role: "user"
+                        content: "Does it have a pool?"
+                        timestamp: "2025-11-29T10:15:40Z"
+                      - role: "assistant"
+                        content: "Yes, Marriott Downtown has an indoor heated pool on the 4th floor."
+                        timestamp: "2025-11-29T10:15:45Z"
+                    current_context:
+                      last_mentioned_hotels:
+                        - "Marriott Downtown San Francisco"
+                      active_comparison: null
+                      pending_clarification: null
+        '404':
+          description: Session not found or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                sessionNotFound:
+                  summary: Session not found
+                  value:
+                    error: "Session not found or has expired"
+                    error_code: "SESSION_NOT_FOUND"
+                    details: "Session ID 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' does not exist or has expired"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/chat/compare:
+    post:
+      tags:
+        - chat
+      summary: Compare multiple hotels
+      description: |
+        Compare 2-3 hotels side-by-side by providing hotel names explicitly.
+        Returns a structured comparison of key features including price, amenities,
+        location, and ratings.
+
+        **Constraints:**
+        - Minimum 2 hotels required
+        - Maximum 3 hotels allowed
+        - Hotel names must be provided as a list
+      operationId: compareHotels
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HotelComparisonRequest'
+            examples:
+              twoHotels:
+                summary: Compare two hotels
+                value:
+                  hotel_names:
+                    - "Marriott Downtown San Francisco"
+                    - "Hilton Garden Inn San Francisco"
+              threeHotels:
+                summary: Compare three hotels
+                value:
+                  hotel_names:
+                    - "Marriott Downtown"
+                    - "Hilton Garden Inn"
+                    - "Hyatt Regency"
+                  session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: Hotel comparison generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HotelComparisonResponse'
+              examples:
+                successfulComparison:
+                  summary: Successful hotel comparison
+                  value:
+                    comparison_table: |
+                      | Feature | Marriott Downtown | Hilton Garden Inn | Hyatt Regency |
+                      |---------|-------------------|-------------------|---------------|
+                      | Rating | ⭐ 4.2/5.0 | ⭐ 4.0/5.0 | ⭐ 4.5/5.0 |
+                      | Price | $$$  | $$ | $$$$ |
+                      | Pool | ✅ Yes | ❌ No | ✅ Yes |
+                      | Gym | ✅ Yes | ✅ Yes | ✅ Yes |
+                      | Restaurant | ✅ Yes | ❌ No | ✅ Yes |
+                    hotels:
+                      - hotel_id: "marriott-downtown-sf-001"
+                        name: "Marriott Downtown San Francisco"
+                        rating: 4.2
+                        price_range: "$$$ (200-350 USD/night)"
+                        amenities: ["WiFi", "Pool", "Gym", "Restaurant"]
+                      - hotel_id: "hilton-garden-sf-002"
+                        name: "Hilton Garden Inn San Francisco"
+                        rating: 4.0
+                        price_range: "$$ (150-250 USD/night)"
+                        amenities: ["WiFi", "Gym", "Business Center"]
+                      - hotel_id: "hyatt-regency-sf-003"
+                        name: "Hyatt Regency San Francisco"
+                        rating: 4.5
+                        price_range: "$$$$ (350-500 USD/night)"
+                        amenities: ["WiFi", "Pool", "Gym", "Restaurant", "Spa"]
+                    sources:
+                      - "Skyscanner"
+                      - "Google Search"
+                    session_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        '400':
+          description: Bad request - invalid comparison parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                tooFewHotels:
+                  summary: Less than 2 hotels
+                  value:
+                    error: "At least 2 hotels are required for comparison"
+                    error_code: "INVALID_COMPARISON_COUNT"
+                tooManyHotels:
+                  summary: More than 3 hotels
+                  value:
+                    error: "Maximum 3 hotels can be compared at once"
+                    error_code: "INVALID_COMPARISON_COUNT"
+                    details: "You provided 5 hotels. Please select up to 3 hotels to compare."
+        '404':
+          description: One or more hotels not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                hotelNotFound:
+                  summary: Hotel not found
+                  value:
+                    error: "One or more hotels could not be found"
+                    error_code: "HOTEL_NOT_FOUND"
+                    details: "Could not find information for: 'Fake Hotel Name SF'"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/health:
+    get:
+      tags:
+        - health
+      summary: Health check endpoint
+      description: |
+        Returns the health status of the chatbot API service.
+        Used for monitoring, load balancer health checks, and deployment verification.
+
+        **Status Values:**
+        - `healthy`: All services operational
+        - `degraded`: Some services unavailable (e.g., Skyscanner down, search fallback active)
+        - `unhealthy`: Critical services unavailable
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                healthy:
+                  summary: All services operational
+                  value:
+                    status: "healthy"
+                    timestamp: "2025-11-29T10:30:00Z"
+                    version: "1.0.0"
+                    services:
+                      nlp: "operational"
+                      redis: "operational"
+                      skyscanner: "operational"
+                      search: "operational"
+                degraded:
+                  summary: Degraded - Skyscanner unavailable
+                  value:
+                    status: "degraded"
+                    timestamp: "2025-11-29T10:30:00Z"
+                    version: "1.0.0"
+                    services:
+                      nlp: "operational"
+                      redis: "operational"
+                      skyscanner: "unavailable"
+                      search: "operational"
+                    message: "Skyscanner service unavailable. Using search fallback."
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                unhealthy:
+                  summary: Critical services down
+                  value:
+                    status: "unhealthy"
+                    timestamp: "2025-11-29T10:30:00Z"
+                    version: "1.0.0"
+                    services:
+                      nlp: "operational"
+                      redis: "unavailable"
+                      skyscanner: "unavailable"
+                      search: "unavailable"
+                    message: "Critical services unavailable"
+
+components:
+  schemas:
+    ChatMessageRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: User's natural language message
+          minLength: 1
+          maxLength: 500
+          example: "Tell me about the Marriott Downtown San Francisco"
+        session_id:
+          type: string
+          format: uuid
+          description: Optional session ID to maintain conversation context. If omitted, a new session is created.
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+
+    ChatMessageResponse:
+      type: object
+      required:
+        - response
+        - session_id
+        - hotels
+        - sources
+      properties:
+        response:
+          type: string
+          description: Formatted chatbot response (may include markdown)
+          example: "**Marriott Downtown San Francisco** is located at 55 Fourth Street..."
+        session_id:
+          type: string
+          format: uuid
+          description: Session ID for this conversation (use in follow-up messages)
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        hotels:
+          type: array
+          description: List of hotels referenced in the response
+          items:
+            $ref: '#/components/schemas/HotelSummary'
+        sources:
+          type: array
+          description: Data sources used to generate this response
+          items:
+            type: string
+            enum: [Skyscanner, Google Search, Cached]
+          example: ["Skyscanner"]
+
+    HotelSummary:
+      type: object
+      required:
+        - hotel_id
+        - name
+        - location
+      properties:
+        hotel_id:
+          type: string
+          description: Unique hotel identifier
+          example: "marriott-downtown-sf-001"
+        name:
+          type: string
+          description: Hotel name
+          example: "Marriott Downtown San Francisco"
+        location:
+          type: string
+          description: Hotel location (address, city, state)
+          example: "55 Fourth Street, San Francisco, CA"
+        rating:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 5.0
+          description: Average user rating (0.0-5.0)
+          example: 4.2
+        price_range:
+          type: string
+          description: Textual price indicator
+          example: "$$$ (200-350 USD/night)"
+        amenities:
+          type: array
+          description: List of key amenities
+          items:
+            type: string
+          example: ["WiFi", "Pool", "Gym", "Restaurant"]
+
+    HotelComparisonRequest:
+      type: object
+      required:
+        - hotel_names
+      properties:
+        hotel_names:
+          type: array
+          description: List of hotel names to compare (2-3 hotels)
+          minItems: 2
+          maxItems: 3
+          items:
+            type: string
+          example: ["Marriott Downtown San Francisco", "Hilton Garden Inn San Francisco"]
+        session_id:
+          type: string
+          format: uuid
+          description: Optional session ID for conversation context
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+
+    HotelComparisonResponse:
+      type: object
+      required:
+        - comparison_table
+        - hotels
+        - sources
+        - session_id
+      properties:
+        comparison_table:
+          type: string
+          description: Markdown-formatted comparison table
+          example: "| Feature | Hotel A | Hotel B |\n|---------|---------|---------|"
+        hotels:
+          type: array
+          description: Detailed information for each compared hotel
+          items:
+            $ref: '#/components/schemas/HotelDetails'
+        sources:
+          type: array
+          description: Data sources used for comparison
+          items:
+            type: string
+          example: ["Skyscanner", "Google Search"]
+        session_id:
+          type: string
+          format: uuid
+          description: Session ID for this conversation
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+
+    HotelDetails:
+      type: object
+      required:
+        - hotel_id
+        - name
+      properties:
+        hotel_id:
+          type: string
+          example: "marriott-downtown-sf-001"
+        name:
+          type: string
+          example: "Marriott Downtown San Francisco"
+        location:
+          $ref: '#/components/schemas/Location'
+        rating:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 5.0
+          example: 4.2
+        review_count:
+          type: integer
+          minimum: 0
+          example: 1547
+        price_range:
+          type: string
+          example: "$$$ (200-350 USD/night)"
+        amenities:
+          type: array
+          items:
+            type: string
+          example: ["WiFi", "Pool", "Gym", "Restaurant", "Room Service"]
+        contact_info:
+          $ref: '#/components/schemas/ContactInfo'
+
+    Location:
+      type: object
+      properties:
+        address:
+          type: string
+          example: "55 Fourth Street"
+        city:
+          type: string
+          example: "San Francisco"
+        state_province:
+          type: string
+          example: "CA"
+        country:
+          type: string
+          example: "USA"
+        postal_code:
+          type: string
+          example: "94103"
+
+    ContactInfo:
+      type: object
+      properties:
+        phone:
+          type: string
+          example: "+1-415-896-1600"
+        email:
+          type: string
+          format: email
+          example: "info@marriott-sf.com"
+        website:
+          type: string
+          format: uri
+          example: "https://marriott.com/sf-downtown"
+
+    ConversationHistory:
+      type: object
+      required:
+        - session_id
+        - created_at
+        - last_activity_at
+        - status
+        - message_history
+        - current_context
+        - exchange_count
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        created_at:
+          type: string
+          format: date-time
+          example: "2025-11-29T10:00:00Z"
+        last_activity_at:
+          type: string
+          format: date-time
+          example: "2025-11-29T10:15:45Z"
+        status:
+          type: string
+          enum: [ACTIVE, IDLE, EXPIRED, ERROR]
+          example: "ACTIVE"
+        message_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        current_context:
+          $ref: '#/components/schemas/ConversationContext'
+        exchange_count:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: Number of user-assistant exchanges in this session
+          example: 3
+
+    Message:
+      type: object
+      required:
+        - role
+        - content
+        - timestamp
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+          example: "user"
+        content:
+          type: string
+          example: "Tell me about Marriott Downtown"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-11-29T10:15:30Z"
+
+    ConversationContext:
+      type: object
+      properties:
+        last_mentioned_hotels:
+          type: array
+          description: Hotels discussed recently in the conversation
+          items:
+            type: string
+          example: ["Marriott Downtown San Francisco"]
+        active_comparison:
+          type: array
+          description: Hotels currently being compared (null if no active comparison)
+          nullable: true
+          items:
+            type: string
+          example: null
+        pending_clarification:
+          type: string
+          nullable: true
+          description: Clarification question awaiting user response
+          example: null
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - version
+        - services
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-11-29T10:30:00Z"
+        version:
+          type: string
+          example: "1.0.0"
+        services:
+          type: object
+          properties:
+            nlp:
+              type: string
+              enum: [operational, unavailable]
+            redis:
+              type: string
+              enum: [operational, unavailable]
+            skyscanner:
+              type: string
+              enum: [operational, unavailable]
+            search:
+              type: string
+              enum: [operational, unavailable]
+        message:
+          type: string
+          description: Additional status information
+          example: "All services operational"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - error_code
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+          example: "Message cannot be empty"
+        error_code:
+          type: string
+          description: Machine-readable error code
+          enum:
+            - INVALID_INPUT
+            - MESSAGE_TOO_LONG
+            - RATE_LIMIT_EXCEEDED
+            - SESSION_NOT_FOUND
+            - HOTEL_NOT_FOUND
+            - INVALID_COMPARISON_COUNT
+            - INTERNAL_ERROR
+            - SERVICE_UNAVAILABLE
+          example: "INVALID_INPUT"
+        details:
+          type: string
+          description: Additional error details
+          example: "The 'message' field is required and must not be empty"
+        retry_after:
+          type: integer
+          description: Seconds to wait before retrying (for rate limit errors)
+          example: 60
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: |
+        Optional API key for authenticated access.
+        Not required for public chatbot access, but may be used for rate limit increases
+        or analytics tracking in future versions.
+
+security: []  # No authentication required for MVP

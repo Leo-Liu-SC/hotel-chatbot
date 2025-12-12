@@ -1,0 +1,69 @@
+# Hotel Information Chatbot - Pylint Configuration
+# Feature: 001-hotel-chatbot
+
+[MASTER]
+ignore=venv,.venv,build,dist,tests
+ignore-patterns=test_.*?\.py
+jobs=0
+persistent=yes
+suggestion-mode=yes
+unsafe-load-any-extension=no
+
+[MESSAGES CONTROL]
+disable=
+    C0111,  # missing-docstring
+    C0103,  # invalid-name
+    R0903,  # too-few-public-methods
+    R0913,  # too-many-arguments
+    W0212,  # protected-access
+    C0330,  # bad-continuation (handled by black)
+    C0326,  # bad-whitespace (handled by black)
+
+[REPORTS]
+output-format=text
+reports=no
+score=yes
+
+[REFACTORING]
+max-nested-blocks=5
+never-returning-functions=sys.exit,argparse.parse_error
+
+[BASIC]
+argument-naming-style=snake_case
+attr-naming-style=snake_case
+class-attribute-naming-style=any
+class-const-naming-style=UPPER_CASE
+class-naming-style=PascalCase
+const-naming-style=UPPER_CASE
+function-naming-style=snake_case
+inlinevar-naming-style=any
+method-naming-style=snake_case
+module-naming-style=snake_case
+variable-naming-style=snake_case
+
+good-names=i,j,k,ex,Run,_,id,db,pk
+
+[FORMAT]
+indent-after-paren=4
+indent-string='    '
+max-line-length=88
+max-module-lines=1000
+
+[DESIGN]
+max-args=7
+max-attributes=10
+max-bool-expr=5
+max-branches=15
+max-locals=20
+max-parents=7
+max-public-methods=25
+max-returns=8
+max-statements=60
+min-public-methods=1
+
+[IMPORTS]
+allow-wildcard-with-all=no
+known-third-party=fastapi,pydantic,spacy,httpx,beautifulsoup4,redis
+
+[EXCEPTIONS]
+overgeneral-exceptions=builtins.BaseException,builtins.Exception
